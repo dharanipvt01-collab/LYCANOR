@@ -1,0 +1,16 @@
+title = "LYCANOR gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documented placeholder strings in .env.example and security test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^tests/.*\.test\.ts$'''
+]
+regexes = [
+  '''replace_with_.*''',
+  '''REPLACE_WITH_.*''',
+  '''CHANGE_ME'''
+]

@@ -1,0 +1,83 @@
+name: CI Security and Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Git History Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    name: Lint, Typecheck, Test, Build, Audit
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: lycanor_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/lycanor_ci
+          DATABASE_ADMIN_URL: postgresql://postgres:ci_postgres_password@localhost:5432/lycanor_ci
+          AUTH_SECRET: ci_only_test_secret_minimum_32_characters_long_001
+          MFA_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_ORIGIN: http://localhost:3000
+          ALLOWED_ORIGINS: http://localhost:3000
+          EMAIL_PROVIDER: console
+          EMAIL_FROM: no-reply@example.com
+          STORAGE_PROVIDER: local
+          LOCAL_STORAGE_DIR: .storage
+          LYCA_PROVIDER: mock
+          LYCA_DAILY_QUOTA: "20"
+      - run: npm run build
+        env:
+          NODE_ENV: production
+          DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/lycanor_ci
+          AUTH_SECRET: ci_only_build_secret_minimum_32_characters_long_002
+          MFA_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_ORIGIN: http://localhost:3000
+          ALLOWED_ORIGINS: http://localhost:3000
+          EMAIL_PROVIDER: console
+          EMAIL_FROM: no-reply@example.com
+          STORAGE_PROVIDER: s3
+          S3_ENDPOINT: https://example.r2.cloudflarestorage.com
+          S3_BUCKET: lycanor-private
+          S3_ACCESS_KEY_ID: ci_placeholder_key
+          S3_SECRET_ACCESS_KEY: ci_placeholder_secret
+          LYCA_PROVIDER: mock
+          LYCA_DAILY_QUOTA: "20"
+      - run: npm run check:bundle-secrets
